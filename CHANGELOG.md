@@ -5,6 +5,18 @@ carry their own in-file changelog (`.github/copilot-instructions.md`).
 
 ## Unreleased — branch `claude/update-codebase-vA58U`
 
+### Copilot parity for the billing tools
+- GitHub Copilot now sees the same billing surfaces as Claude Code:
+  `.vscode/mcp.json` registers the `medsync8-billing` stdio server for agent
+  mode, `.github/skills/cocm-billing/SKILL.md` mirrors the plugin skill, and
+  `.github/agents/billing-auditor.agent.md` mirrors the auditor (frontmatter
+  minus Claude's `tools:` line). `tests/test_plugin_sync.py` fails if any
+  mirror drifts.
+- `.github/copilot-setup-steps.yml` (SHA-pinned, read-only permissions,
+  15-minute timeout, concurrency group) pre-installs `backend/requirements-
+  test.txt` and both npm trees so Copilot cloud agent sessions can run the
+  three CI jobs.
+
 ### Wisconsin policy documents incorporated
 - RAG corpus gains `corpus/wisconsin/`: ForwardHealth Update 2026-07 and the
   2025 Wisconsin Act 17 APRN Modernization summary, transcribed with

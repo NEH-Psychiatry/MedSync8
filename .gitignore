@@ -47,3 +47,6 @@ frontend/.env
 # Audit logs (written at runtime; ship off-box via Logpush)
 audit.log
 *.audit.log
+
+# Copilot/VS Code MCP registration is shared, not personal
+!.vscode/mcp.json
