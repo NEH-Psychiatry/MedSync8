@@ -5,7 +5,7 @@
     "location": { "value": "eastus" },
     "appName": { "value": "medsync8" },
 
-    "containerImage": { "value": "ghcr.io/YOUR_ORG/MedSync8:latest" },
+    "containerImage": { "value": "ghcr.io/your-org-in-lowercase/medsync8:latest" },
     "ghcrUsername": { "value": "YOUR_GITHUB_USERNAME_OR_ORG" },
     "ghcrToken": { "value": "ghp_REPLACE_WITH_PAT_WITH_READ_PACKAGES_SCOPE" },
 

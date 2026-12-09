@@ -31,7 +31,13 @@ jobs:
       - name: Set image reference
         id: image
         run: |
-          echo "ref=ghcr.io/${{ github.repository_owner }}/medsync8:sha-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          # Image repository names must be lowercase; the owner name is mixed-case.
+          owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          repo="ghcr.io/${owner}/medsync8"
+          {
+            echo "repo=${repo}"
+            echo "ref=${repo}:sha-${GITHUB_SHA}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -43,7 +49,7 @@ jobs:
           push: true
           tags: |
             ${{ steps.image.outputs.ref }}
-            ghcr.io/${{ github.repository_owner }}/medsync8:latest
+            ${{ steps.image.outputs.repo }}:latest
           # Layer cache via GitHub Actions cache (free, no registry cost).
           cache-from: type=gha
           cache-to: type=gha,mode=max
