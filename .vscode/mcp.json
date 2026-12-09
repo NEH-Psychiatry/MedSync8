@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "medsync8-billing": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["mcp/cocm_billing_server.py"]
+    }
+  }
+}
