@@ -19,7 +19,7 @@ param location string = resourceGroup().location
 @maxLength(12)
 param appName string = 'medsync8'
 
-@description('Full container image reference (e.g. ghcr.io/org/MedSync8:sha-abc123)')
+@description('Full container image reference; the repository path must be lowercase (e.g. ghcr.io/org/medsync8:sha-abc123)')
 param containerImage string
 
 @description('GitHub username or org that owns the GHCR package')

@@ -175,6 +175,12 @@ carry their own in-file changelog (`.github/copilot-instructions.md`).
 ### Operations
 - Azure Container Apps deployment (Bicep) with Key Vault-backed secrets and
   a user-assigned managed identity; GitHub Actions deploy workflow.
+- Azure deploy workflow: the GHCR image reference now uses the lowercased
+  owner name (`ghcr.io/<owner-in-lowercase>/medsync8`). The first run failed
+  with `repository name must be lowercase` because `github.repository_owner`
+  preserves the organization's mixed case. `tests/test_deploy_workflow.py`
+  runs the workflow step with a mixed-case owner, and the Azure parameter
+  examples now show a lowercase reference.
 - All workflow actions SHA-pinned; Dependabot enabled; npm audit at zero.
 - NEH Copilot governance instruction set; `billing-auditor` agent;
   `medsync8-billing` plugin marketplace; enterprise development guide.
