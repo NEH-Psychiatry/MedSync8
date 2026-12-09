@@ -1,7 +1,7 @@
 fastapi>=0.110,<1.0
 uvicorn[standard]>=0.27,<1.0
 pydantic>=2.6,<3.0
-anthropic>=0.34,<1.0
+anthropic>=2.17.0,<3.0
 numpy>=1.26,<3.0
 pypdf>=4.0,<6.0
 # Local embeddings (default backend). CPU-only torch to keep the image small.
