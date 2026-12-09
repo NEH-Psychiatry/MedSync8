@@ -15,15 +15,17 @@
         "ms-python.python",
         "ms-python.vscode-pylance",
         "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
         "vitest.explorer"
       ]
     }
   },
-  "updateContentCommand": "pip3 install --user -r backend/requirements-test.txt && cd frontend && npm ci",
+  "updateContentCommand": "pip3 install --user -r backend/requirements-test.txt && npm install && cd frontend && npm ci",
   "portsAttributes": {
     "8000": { "label": "Backend (FastAPI)" },
-    "5173": { "label": "Frontend (Vite)" },
+    "5173": { "label": "Vite dev server (workbench or RAG client)" },
+    "3001": { "label": "Workbench API proxy (Express)" },
     "8501": { "label": "Legacy Streamlit calculator" }
   },
-  "forwardPorts": [8000, 5173]
+  "forwardPorts": [8000, 5173, 3001]
 }

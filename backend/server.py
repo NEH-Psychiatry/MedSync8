@@ -28,7 +28,7 @@ from .audit import (
     get_logger as get_audit_logger,
     using_default_salt,
 )
-from .auth import require_access
+from .auth import load_config as load_access_config, require_access, require_admin
 from .embedders import build_embedder_from_env
 from .prompts import SYSTEM_PROMPTS
 from .retriever import Retriever, format_context
@@ -36,8 +36,12 @@ from .retriever import Retriever, format_context
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("medsync8")
 
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-4-6")
-MAX_TOKENS = int(os.environ.get("ANTHROPIC_MAX_TOKENS", "4096"))
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-4-8")
+MAX_TOKENS = int(os.environ.get("ANTHROPIC_MAX_TOKENS", "16000"))
+# /api/chat is a synchronous handler: an unbounded upstream call would pin a
+# worker. 180 s comfortably covers a 16k-token completion with thinking.
+ANTHROPIC_TIMEOUT_SECONDS = float(os.environ.get("ANTHROPIC_TIMEOUT_SECONDS", "180"))
+ANTHROPIC_MAX_RETRIES = int(os.environ.get("ANTHROPIC_MAX_RETRIES", "2"))
 CORPUS_DIR = os.environ.get("CORPUS_DIR", "./corpus")
 TOP_K = int(os.environ.get("RAG_TOP_K", "4"))
 ALLOWED_ORIGINS = os.environ.get(
@@ -54,6 +58,11 @@ MAX_MESSAGE_CHARS = int(os.environ.get("CHAT_MAX_MESSAGE_CHARS", "20000"))
 async def lifespan(app: FastAPI):
     if not os.environ.get("ANTHROPIC_API_KEY"):
         log.warning("ANTHROPIC_API_KEY not set — /api/chat will fail")
+    if not os.environ.get("CF_ACCESS_AUD"):
+        log.warning(
+            "CF_ACCESS_AUD not set — authentication is DISABLED. "
+            "All endpoints are publicly accessible. Set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD for production."
+        )
 
     embedder = build_embedder_from_env()
     if embedder is None:
@@ -70,13 +79,20 @@ async def lifespan(app: FastAPI):
             retriever = None
         app.state.retriever = retriever
 
-    app.state.anthropic = anthropic.Anthropic()
+    app.state.anthropic = build_anthropic_client()
     if using_default_salt():
         log.warning(
             "AUDIT_SALT is using the default development fallback. "
             "Set AUDIT_SALT to a strong unique value for non-local deployments."
         )
     yield
+
+
+def build_anthropic_client() -> anthropic.Anthropic:
+    """Anthropic client with an explicit request bound (see ANTHROPIC_TIMEOUT_SECONDS)."""
+    return anthropic.Anthropic(
+        timeout=ANTHROPIC_TIMEOUT_SECONDS, max_retries=ANTHROPIC_MAX_RETRIES
+    )
 
 
 app = FastAPI(title="MedSync8 Telepsychiatry Backend", lifespan=lifespan)
@@ -117,7 +133,7 @@ class Message(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    tool: Literal["policy", "supervision", "lecture", "chat"]
+    tool: Literal["policy", "supervision", "lecture", "chat", "documentation"]
     messages: list[Message] = Field(..., min_length=1, max_length=MAX_MESSAGES)
     use_rag: bool = True
 
@@ -154,16 +170,14 @@ class ChatResponse(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict:
-    retriever = app.state.retriever
-    return {
-        "ok": True,
-        "model": ANTHROPIC_MODEL,
-        "rag_enabled": bool(retriever and retriever.ready()),
-        "corpus_chunks": len(retriever.chunks) if retriever and retriever.ready() else 0,
-        "embedder": retriever.embedder.name if retriever and retriever.ready() else None,
-        "access_enforced": bool(os.environ.get("CF_ACCESS_AUD")),
-        "audit_salt_default": using_default_salt(),
-    }
+    # Unauthenticated endpoint: attest enforcement when it's on, never advertise
+    # that auth is disabled or that the audit salt is the default, and never
+    # disclose model/corpus/embedder internals (test_health_does_not_expose_internals).
+    # Operators read RAG state from startup logs and the admin audit endpoint.
+    body: dict = {"ok": True}
+    if load_access_config() is not None:
+        body["access_enforced"] = True
+    return body
 
 
 @app.post("/api/chat", response_model=ChatResponse)
@@ -201,11 +215,13 @@ def chat(req: ChatRequest, claims: dict = Depends(require_access)) -> ChatRespon
             resp = app.state.anthropic.messages.create(
                 model=ANTHROPIC_MODEL,
                 max_tokens=MAX_TOKENS,
+                thinking={"type": "adaptive"},
                 system=system_prompt,
                 messages=[m.model_dump() for m in req.messages],
             )
         except anthropic.APIError as e:
-            raise HTTPException(502, f"anthropic error: {e}") from e
+            log.error("anthropic API error: %s", e)
+            raise HTTPException(502, "upstream AI service error") from e
 
         text_blocks = [
             b.text for b in getattr(resp, "content", [])
@@ -224,13 +240,13 @@ def chat(req: ChatRequest, claims: dict = Depends(require_access)) -> ChatRespon
 @app.get("/api/audit/recent")
 def audit_recent(
     limit: int = 50,
-    claims: dict = Depends(require_access),
+    claims: dict = Depends(require_admin),
 ) -> dict:
     """Return the last N audit events (metadata only -- no query text).
 
-    Gated by the same Cloudflare Access dependency as /api/chat. Restrict
-    further with an Access policy (e.g. admin group) on the CF side if
-    needed -- this endpoint does not do role checks itself.
+    Admin-only: requires Cloudflare Access AND membership in the
+    AUDIT_ADMIN_EMAILS allowlist. With Access enabled but no allowlist
+    configured, this endpoint is closed (403) -- fail shut.
     """
     limit = max(1, min(limit, 200))
     events = get_audit_logger().recent(limit=limit)

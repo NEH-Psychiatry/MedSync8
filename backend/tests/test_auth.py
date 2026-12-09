@@ -134,6 +134,40 @@ def test_health_reports_access_enforced(access_client):
     assert body["access_enforced"] is True
 
 
+def test_audit_closed_when_allowlist_unset(access_client, monkeypatch):
+    monkeypatch.delenv("AUDIT_ADMIN_EMAILS", raising=False)
+    client, keypair = access_client
+    token = _issue_token(
+        keypair, aud="test-aud-xyz", iss="https://acme.cloudflareaccess.com"
+    )
+    r = client.get("/api/audit/recent", headers={"CF-Access-JWT-Assertion": token})
+    assert r.status_code == 403
+    assert "AUDIT_ADMIN_EMAILS" in r.json()["detail"]
+
+
+def test_audit_denied_for_non_admin(access_client, monkeypatch):
+    monkeypatch.setenv("AUDIT_ADMIN_EMAILS", "admin@example.com")
+    client, keypair = access_client
+    token = _issue_token(
+        keypair, aud="test-aud-xyz", iss="https://acme.cloudflareaccess.com",
+        email="user@example.com",
+    )
+    r = client.get("/api/audit/recent", headers={"CF-Access-JWT-Assertion": token})
+    assert r.status_code == 403
+
+
+def test_audit_allowed_for_admin(access_client, monkeypatch):
+    monkeypatch.setenv("AUDIT_ADMIN_EMAILS", "Admin@Example.com, second@example.com")
+    client, keypair = access_client
+    token = _issue_token(
+        keypair, aud="test-aud-xyz", iss="https://acme.cloudflareaccess.com",
+        email="admin@example.com",
+    )
+    r = client.get("/api/audit/recent", headers={"CF-Access-JWT-Assertion": token})
+    assert r.status_code == 200
+    assert "events" in r.json()
+
+
 def test_jwks_cache_force_refetch_and_rate_limit(monkeypatch):
     """Regression: unknown-kid rotation forces a refetch, but never more often
     than the rate-limit floor, and never while the TTL is valid without force."""

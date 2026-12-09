@@ -44,7 +44,10 @@ log = logging.getLogger(__name__)
 
 DEFAULT_PATH = os.environ.get("AUDIT_LOG_PATH", "./audit.log")
 DEFAULT_AUDIT_SALT = "medsync8-default-salt-change-me"
-SALT = os.environ.get("AUDIT_SALT", DEFAULT_AUDIT_SALT)
+# A blank AUDIT_SALT is treated as unset so an empty env var can never yield
+# an empty salt.
+SALT = os.environ.get("AUDIT_SALT", "") or DEFAULT_AUDIT_SALT
+_EFFECTIVE_SALT = SALT  # legacy alias
 RECENT_BUFFER_SIZE = 200  # in-memory ring buffer for /api/audit/recent
 
 
@@ -54,7 +57,9 @@ def using_default_salt() -> bool:
 
 if using_default_salt():
     log.warning(
-        "AUDIT_SALT is using the default development fallback; set a unique value for deployments."
+        "AUDIT_SALT is not set (or blank). Audit hashes use the default development "
+        "salt — set a unique AUDIT_SALT in production to prevent cross-deployment "
+        "correlation."
     )
 
 
@@ -64,9 +69,20 @@ def hash_query(text: str, *, salt: str | None = None) -> str:
     16 hex chars = 64 bits; collisions across a single deployment's log
     are effectively impossible while keeping the log compact.
     """
-    s = (salt if salt is not None else SALT).encode("utf-8")
+    s = (salt if salt is not None else _EFFECTIVE_SALT).encode("utf-8")
     h = hashlib.sha256(s + b"\x00" + text.encode("utf-8", errors="replace"))
     return h.hexdigest()[:16]
+
+
+def _bucket_query_len(n: int) -> str:
+    """Coarse-bucket query length to reduce side-channel information."""
+    if n < 100:
+        return "<100"
+    if n < 500:
+        return "100-499"
+    if n < 2000:
+        return "500-1999"
+    return "2000+"
 
 
 def identity_from_claims(claims: dict[str, Any] | None) -> str:
@@ -197,7 +213,7 @@ class ChatAuditContext:
             "user": identity_from_claims(self.claims),
             "tool": self.tool,
             "query_hash": hash_query(self.user_query),
-            "query_len": len(self.user_query),
+            "query_len_bucket": _bucket_query_len(len(self.user_query)),
             "reply_len": self._reply_len,
             "citations": len(self._citations),
             "top_doc": self._citations[0]["doc_id"] if self._citations else None,
