@@ -215,3 +215,64 @@ def test_jwks_cache_force_refetch_and_rate_limit(monkeypatch):
     assert rotated["keys"][0]["kid"] == "kid-2"
     assert cache.has_kid("kid-2")
     assert not cache.has_kid("kid-1")
+
+
+def test_failed_forced_refetch_still_honors_floor(monkeypatch):
+    """Regression: a forced refetch that FAILS must still hold the rate-limit
+    floor. Stamping the clock only on success lets every queued caller retry a
+    dead certs endpoint in turn — a serialized stampede rather than no
+    stampede. The caller that triggers the failed fetch still sees the error;
+    the ones queued behind it are served the stale keys."""
+    import asyncio
+
+    attempts = []
+    warm = {"keys": [{"kid": "kid-warm"}]}
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict:
+            return warm
+
+    class _Client:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def get(self, url: str) -> _Resp:
+            attempts.append(url)
+            if len(attempts) > 1:
+                # The certs endpoint goes down after the warm-up fetch.
+                raise auth_module.httpx.ConnectError("certs endpoint unreachable")
+            return _Resp()
+
+    monkeypatch.setattr(auth_module.httpx, "AsyncClient", _Client)
+    cache = auth_module._JWKSCache()
+    config = auth_module.AccessConfig(team_domain="acme", aud="aud")
+
+    async def scenario():
+        await cache.get(config)  # warm the cache while the endpoint is up
+        cache._last_fetch = 0  # age past the floor so a refetch is attempted
+        # A burst of tokens carrying the same unknown kid, as after a rotation.
+        return await asyncio.gather(
+            *(cache.get(config, force=True) for _ in range(8)),
+            return_exceptions=True,
+        )
+
+    results = asyncio.run(scenario())
+
+    # One upstream attempt during the outage, not one per caller.
+    assert len(attempts) == 2, f"expected 1 attempt during outage, got {len(attempts) - 1}"
+    # Only the caller that triggered the fetch sees the outage; the rest are
+    # served the stale keys. Pin the exception type — a bare truthiness check
+    # would also pass on an unrelated error such as a NameError.
+    raised = [r for r in results if isinstance(r, BaseException)]
+    assert len(raised) == 1, f"callers that got an exception: {len(raised)}"
+    assert isinstance(raised[0], auth_module.httpx.ConnectError)
+    assert [r for r in results if r == warm] == [warm] * 7
