@@ -79,11 +79,14 @@ class _JWKSCache:
             now = time.time()
             if self._serve_cached(now, force):
                 return self._keys  # type: ignore[return-value]
+            # Stamp the attempt, not the success. A refetch that fails must
+            # still hold the floor, or every caller queued on the lock retries
+            # the dead endpoint in turn — a serialized stampede, not none.
+            self._last_fetch = now
             async with httpx.AsyncClient(timeout=5.0) as client:
                 resp = await client.get(config.certs_url)
             resp.raise_for_status()
             self._keys = resp.json()
-            self._last_fetch = now
             self._expires = now + JWKS_TTL_SECONDS
             return self._keys
 
