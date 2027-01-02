@@ -21,7 +21,7 @@ primary_region = "ord"  # Chicago — matches user timezone, change if needed
   # Embedding backend. "local" runs sentence-transformers in-process (no
   # third-party data handling). "openai" uses the OpenAI embeddings API.
   EMBED_BACKEND = "local"
-  LOCAL_EMBED_MODEL = "sentence-transformers/bge-small-en-v1.5"
+  LOCAL_EMBED_MODEL = "BAAI/bge-small-en-v1.5"
   # Audit log is written to the persistent volume so it survives deploys.
   AUDIT_LOG_PATH = "/data/audit.log"
   # Set ALLOWED_ORIGINS to your deployed frontend URL(s) before going live.

@@ -74,7 +74,7 @@ fly open      # opens the /api/health page
 ```
 
 The image is ~1GB larger than the pre-phi-ready build because the
-`sentence-transformers/bge-small-en-v1.5` weights are prefetched at build
+`BAAI/bge-small-en-v1.5` weights are prefetched at build
 time into `/opt/hfcache`. The Fly machine therefore needs **1 GB RAM**
 (`fly.toml` now sets `memory = 1024`).
 
@@ -87,7 +87,7 @@ files to the volume — see next section):
   "model": "claude-opus-4-6",
   "rag_enabled": false,
   "corpus_chunks": 0,
-  "embedder": "local:sentence-transformers/bge-small-en-v1.5",
+  "embedder": "local:BAAI/bge-small-en-v1.5",
   "access_enforced": true
 }
 ```
@@ -210,7 +210,7 @@ driven by env vars:
 | Var | Default | Options |
 |---|---|---|
 | `EMBED_BACKEND` | `local` | `local` \| `openai` |
-| `LOCAL_EMBED_MODEL` | `sentence-transformers/bge-small-en-v1.5` | any Sentence-Transformers model id |
+| `LOCAL_EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | any Sentence-Transformers model id |
 | `OPENAI_EMBED_MODEL` | `text-embedding-3-small` | any OpenAI embedding model |
 | `OPENAI_API_KEY` | _(unset)_ | required only when `EMBED_BACKEND=openai` |
 

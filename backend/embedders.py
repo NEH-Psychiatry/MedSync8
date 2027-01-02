@@ -8,7 +8,7 @@ Two implementations:
   chunk text to OpenAI -- needs a BAA before PHI use.
 
 Selection is controlled by the EMBED_BACKEND env var: "local" (default) or
-"openai". LocalEmbedder pins sentence-transformers/bge-small-en-v1.5 by
+"openai". LocalEmbedder pins BAAI/bge-small-en-v1.5 by
 default; override via LOCAL_EMBED_MODEL.
 """
 
@@ -20,7 +20,7 @@ from typing import Protocol, runtime_checkable
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LOCAL_MODEL = "sentence-transformers/bge-small-en-v1.5"
+DEFAULT_LOCAL_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_OPENAI_MODEL = "text-embedding-3-small"
 
 
