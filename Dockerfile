@@ -22,7 +22,7 @@ RUN pip install --upgrade pip \
       -r /build/requirements.txt
 
 # Warm the HF cache: downloads bge-small-en-v1.5 (~130MB) once, at build time.
-ARG LOCAL_EMBED_MODEL=sentence-transformers/bge-small-en-v1.5
+ARG LOCAL_EMBED_MODEL=BAAI/bge-small-en-v1.5
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('${LOCAL_EMBED_MODEL}')"
 
 
